@@ -773,16 +773,79 @@
     } catch (_) {}
   }
 
+  let vhfNoiseBuf = null;
+  let vhfGritCurve = null;
+  function ensureVhfAssets() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    if (!vhfNoiseBuf) {
+      const sr = audioCtx.sampleRate, len = sr * 2, b = audioCtx.createBuffer(1, len, sr), dd = b.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048;
+        const grain = Math.random() < 0.005 ? (Math.random() * 2 - 1) * 1.1 : 0;
+        dd[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + w * 0.184) * 0.35 + w * 0.42 + grain));
+      }
+      vhfNoiseBuf = b;
+    }
+    if (!vhfGritCurve) {
+      const n = 1024, c = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; c[i] = Math.tanh(x * 3.6) + x * x * x * 0.08; }
+      vhfGritCurve = c;
+    }
+    return audioCtx;
+  }
+
+  function playVhfSquelch(isOut) {
+    try {
+      const ctx = ensureVhfAssets(), now = ctx.currentTime, dur = isOut ? 0.12 : 0.045;
+      const ns = ctx.createBufferSource(); ns.buffer = vhfNoiseBuf; ns.loop = true;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(isOut ? 2400 : 2050, now);
+      bp.frequency.exponentialRampToValueAtTime(isOut ? 1450 : 1700, now + dur);
+      bp.Q.value = 1.0;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(isOut ? 0.15 : 0.1, now + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      ns.connect(bp); bp.connect(g); g.connect(ctx.destination);
+      ns.start(now, Math.random() * 1.5, dur + 0.01);
+    } catch (_) {}
+  }
+
   function playBase64Audio(b64, mimeType) {
     try {
       const bin = atob(b64);
       const arr = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      const blob = new Blob([arr], { type: mimeType || 'audio/webm' });
-      const u = URL.createObjectURL(blob);
-      const a = new Audio(u);
-      a.onended = () => URL.revokeObjectURL(u);
-      a.play().catch(() => {});
+      const fallback = () => {
+        const blob = new Blob([arr], { type: mimeType || 'audio/webm' });
+        const u = URL.createObjectURL(blob);
+        const a = new Audio(u);
+        a.onended = () => { playVhfSquelch(true); URL.revokeObjectURL(u); };
+        playVhfSquelch(false);
+        a.play().catch(() => {});
+      };
+      const ctx = ensureVhfAssets();
+      ctx.decodeAudioData(arr.buffer.slice(0), (buf) => {
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 390; hp.Q.value = 0.95;
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2700; lp.Q.value = 1.2;
+        const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1480; pk.gain.value = 6.5;
+        const ws = ctx.createWaveShaper(); ws.curve = vhfGritCurve; ws.oversample = '2x';
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -24; comp.ratio.value = 10; comp.attack.value = 0.003; comp.release.value = 0.14;
+        src.connect(hp); hp.connect(lp); lp.connect(pk); pk.connect(ws); ws.connect(comp); comp.connect(ctx.destination);
+        const bed = ctx.createBufferSource(); bed.buffer = vhfNoiseBuf; bed.loop = true;
+        const bbp = ctx.createBiquadFilter(); bbp.type = 'bandpass'; bbp.frequency.value = 1750; bbp.Q.value = 0.85;
+        const bg = ctx.createGain(); bg.gain.value = 0.065;
+        bed.connect(bbp); bbp.connect(bg); bg.connect(ctx.destination);
+        src.onended = () => { try { bed.stop(); } catch (_) {} playVhfSquelch(true); };
+        playVhfSquelch(false);
+        bed.start(0, Math.random() * 1.5);
+        src.start();
+      }, fallback);
     } catch (_) {}
   }
 

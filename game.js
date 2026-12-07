@@ -3876,6 +3876,7 @@ function toggleAPU(){
   if(ENG.apu.running||ENG.apu.spooling){
     ENG.apu.running=false;ENG.apu.spooling=false;ENG.apu.n2=0;ENG.apu.egt=15;
     ENG.apuBleed=false;window._apuGen=false;
+    showMsg('APU OFF');
   }else{
     if(!electricalPower()){
       showMsg('APU START INHIBITED · NO ELECTRICAL POWER',2500);
@@ -3891,6 +3892,7 @@ function toggleAPU(){
       return;
     }
     ENG.apu.n2=0;ENG.apu.egt=15;ENG.apu.spooling=true;ENG.apuBleed=false;
+    showMsg('APU STARTING…');
   }
 }
 function setCockpitBrightness(){
@@ -3904,7 +3906,7 @@ function setFuelCutoff(side){
   AIRSYS.engine[key]=!AIRSYS.engine[key];
   if(AIRSYS.engine[key]){
     if(ENG.starting){
-      ENG.starting=false;ENG.startTimer=0;
+      ENG.starting=false;ENG.gateStarting=null;ENG.startTimer=0;
       for(const name of ['L','R']){
         if(ENG[name].state==='PENDING')ENG[name].state='OFF';
         else if(ENG[name].state==='STARTING')ENG[name].state='SHUTDOWN';
@@ -4599,14 +4601,14 @@ window._skyCockpitControls={
   },
   toggleBattery(){
     ENG.battery=!ENG.battery;
-    say('BATTERY '+(ENG.battery?'ON':'OFF'));
+    showMsg('BATTERY '+(ENG.battery?'ON':'OFF'));
   },
   toggleFuelPumps(){
     const on=!ENG.fuelPumps;
     AIRSYS.fuel.leftPump=AIRSYS.fuel.rightPump=on;
     AIRSYS.fuel.centerLeft=AIRSYS.fuel.centerRight=on;
     syncFuelPumps();
-    say('ALL FUEL PUMPS '+(on?'ON':'OFF'));
+    showMsg('ALL FUEL PUMPS '+(on?'ON':'OFF'));
   },
   toggleAPU,
   toggleAPUBleed,
@@ -4615,7 +4617,7 @@ window._skyCockpitControls={
   playCabinChime(){if(typeof window.playCabinChime==='function')window.playCabinChime();},
   toggleCrossBleed(){
     AIRSYS.air.crossBleed=!AIRSYS.air.crossBleed;
-    say('CROSS-BLEED '+(AIRSYS.air.crossBleed?'OPEN':'CLOSED'));
+    showMsg('CROSS-BLEED '+(AIRSYS.air.crossBleed?'OPEN':'CLOSED'));
   },
   requestGroundService,
   startEngines,
@@ -9689,6 +9691,7 @@ window.__gamepadSet=(pitch,roll)=>{tPitch=pitch;tRoll=roll;};
   css.textContent=`
   #mobPad{position:fixed;inset:0;z-index:320;display:none;pointer-events:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
   body.mobile #mobPad{display:block}
+  body.mobile:has(#overlay:not(.hidden)) #mobPad{display:none !important}
   body.mobile{touch-action:none;overscroll-behavior:none}
   body.mobile #touchUI,body.mobile #joy,body.mobile #thr,body.mobile #thrF{display:none !important}
   #mobPad .mp{position:absolute;pointer-events:auto;touch-action:none}
@@ -9704,6 +9707,9 @@ window.__gamepadSet=(pitch,roll)=>{tPitch=pitch;tRoll=roll;};
   #mobTop{top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);display:flex;gap:6px}
   .mb{min-width:50px;height:40px;padding:0 8px;box-sizing:border-box;border-radius:10px;background:rgba(8,14,24,.72);color:#cfeeff;border:1px solid rgba(120,200,255,.42);font:800 11px/1 system-ui,sans-serif;letter-spacing:.3px;touch-action:none;-webkit-user-select:none;user-select:none}
   .mb.dn{background:rgba(60,150,230,.8);color:#fff;transform:scale(.96)}
+  .mb.mbEnd{background:rgba(127,29,29,.84);color:#fecaca;border-color:rgba(248,113,113,.65)}
+  .mb.mbEnd.dn{background:rgba(185,28,28,.95);color:#fff}
+  .mb.mbEnd.ready{background:rgba(20,83,45,.9);color:#bbf7d0;border-color:rgba(74,222,128,.75)}
   #mobRot{position:fixed;inset:0;z-index:400;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:rgba(5,10,18,.96);color:#cfeeff;font-size:16px;pointer-events:auto}`;
   document.head.appendChild(css);
 
@@ -9719,7 +9725,7 @@ window.__gamepadSet=(pitch,roll)=>{tPitch=pitch;tRoll=roll;};
     '<div id="mobRud" class="mp"><button class="mb" id="mobRudL">&#9664; RUD</button><button class="mb" id="mobRudR">RUD &#9654;</button></div>'+
     '<div id="mobBtns" class="mp">'+ACT.map((a,i)=>'<button class="mb" id="mobA'+i+'">'+a.l+'</button>').join('')+'</div>'+
     '<div id="mobThr" class="mp"><div id="mobThrF"></div><div id="mobThrK"></div><div id="mobThrL">THR</div></div>'+
-    '<div id="mobTop" class="mp"><button class="mb" id="mobRes">RESET</button><button class="mb" id="mobTog">MOBILE</button></div>';
+    '<div id="mobTop" class="mp"><button class="mb" id="mobRes">RESET</button><button class="mb mbEnd" id="mobEnd">END FLIGHT</button></div>';
   document.body.appendChild(pad);
   const rot=document.createElement('div');rot.id='mobRot';
   rot.innerHTML='<div style="font-size:46px;line-height:1">&#8635;</div><div>Rotate your phone to landscape for the cockpit view.</div><button class="mb" id="mobRotGo" style="height:44px;padding:0 16px;font-size:13px">Play in portrait</button>';
@@ -9800,7 +9806,19 @@ window.__gamepadSet=(pitch,roll)=>{tPitch=pitch;tRoll=roll;};
     setTimeout(()=>{try{engine.resize();}catch(e){}},50);
   };
   chk.addEventListener('change',apply);
-  $('mobTog').addEventListener('click',()=>{chk.checked=!chk.checked;apply();});
+  $('mobEnd').addEventListener('click',e=>{
+    e.stopPropagation();
+    buzz();
+    releaseAll();
+    if(typeof window.__endCareerFlight==='function'&&window.__endCareerFlight())return;
+    window._userStarted=false;
+    try{plane.hold=true;plane.throttle=0;}catch(_){}
+    try{const co=$('crashOverlay');if(co)co.classList.remove('show');}catch(_){}
+    try{if(window.SkyMP&&window.SkyMP.pushStateNow)window.SkyMP.pushStateNow();}catch(_){}
+    try{if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});}catch(_){}
+    const ov=$('overlay');if(ov)ov.classList.remove('hidden');
+    const sb=$('startBtn');if(sb)sb.disabled=false;
+  });
   apply();
 
   /* --- resize / orientation --- */
@@ -11220,19 +11238,81 @@ const atc=(function(){
   ATC_CENTERS.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.id+' · '+c.freq;ctrSel.appendChild(o);});
   let bannerTimer=null,sqCtx=null;
   const audioQueue=[];let playingRemoteAudio=false;
-  const playSquelch=()=>{
+  let _vhfNoiseBuf=null,_vhfCurve=null,_vhfSoftCurve=null;
+  const ensureSqCtx=()=>{
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return null;
+    if(!sqCtx)sqCtx=new AC();
+    if(sqCtx.state==='suspended')sqCtx.resume().catch(()=>{});
+    if(!_vhfNoiseBuf){
+      const sr=sqCtx.sampleRate,len=sr*3,b=sqCtx.createBuffer(1,len,sr),dd=b.getChannelData(0);
+      let b0=0,b1=0,b2=0;
+      for(let i=0;i<len;i++){
+        const w=Math.random()*2-1;
+        b0=0.997*b0+w*0.029;
+        b1=0.985*b1+w*0.032;
+        b2=0.950*b2+w*0.048;
+        const pink=(b0+b1+b2+w*0.184)*0.55;
+        // Sandy granular AM VHF crackle spikes mixed with warm static
+        const r=Math.random();
+        const grain=r<0.0045?(Math.random()*2-1)*(0.75+Math.random()*0.9):r<0.025?(Math.random()*2-1)*0.32:0;
+        dd[i]=Math.max(-1,Math.min(1,pink*0.62+w*0.42+grain));
+      }
+      _vhfNoiseBuf=b;
+    }
+    if(!_vhfCurve){
+      const n=1024,c=new Float32Array(n),k=20;
+      for(let i=0;i<n;i++){
+        const x=i*2/n-1;
+        c[i]=Math.tanh(x*k*0.18)+(x*x*x)*0.08;
+      }
+      _vhfCurve=c;
+    }
+    if(!_vhfSoftCurve){
+      const n=512,c=new Float32Array(n);
+      for(let i=0;i<n;i++){
+        const x=i*2/n-1;
+        c[i]=Math.max(-1,Math.min(1,Math.tanh(x*2.4)));
+      }
+      _vhfSoftCurve=c;
+    }
+    return sqCtx;
+  };
+  const vhfVolScale=()=>typeof masterVol==='number'?Math.max(0,Math.min(1.5,masterVol/0.6)):1;
+  const playSquelch=(mode)=>{
     if(!st.voice)return;
+    const scale=vhfVolScale();if(scale<=0)return;
     try{
-      const AC=window.AudioContext||window.webkitAudioContext;
-      if(!AC)return;
-      if(!sqCtx)sqCtx=new AC();
-      if(sqCtx.state==='suspended')sqCtx.resume().catch(()=>{});
-      const o=sqCtx.createOscillator(),g=sqCtx.createGain();
-      o.type='triangle';o.frequency.value=1250;
-      g.gain.setValueAtTime(0.05,sqCtx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001,sqCtx.currentTime+0.045);
-      o.connect(g);g.connect(sqCtx.destination);
-      o.start();o.stop(sqCtx.currentTime+0.05);
+      const ctx=ensureSqCtx();if(!ctx)return;
+      const now=ctx.currentTime;
+      const isOut=mode==='out';
+      // Sandy VHF noise burst (short mic key-up click or classic squelch tail "kshhhk")
+      const dur=isOut?0.125:0.048;
+      const nSrc=ctx.createBufferSource();
+      nSrc.buffer=_vhfNoiseBuf;
+      nSrc.loop=true;
+      const bp=ctx.createBiquadFilter();
+      bp.type='bandpass';
+      bp.frequency.setValueAtTime(isOut?2450:2100,now);
+      bp.frequency.exponentialRampToValueAtTime(isOut?1450:1750,now+dur);
+      bp.Q.value=isOut?0.9:1.25;
+      const ws=ctx.createWaveShaper();ws.curve=_vhfSoftCurve;
+      const ng=ctx.createGain();
+      ng.gain.setValueAtTime(0.0001,now);
+      ng.gain.linearRampToValueAtTime((isOut?0.16:0.11)*scale,now+0.005);
+      ng.gain.setValueAtTime((isOut?0.14:0.08)*scale,now+dur*0.62);
+      ng.gain.exponentialRampToValueAtTime(0.0001,now+dur);
+      nSrc.connect(bp);bp.connect(ws);ws.connect(ng);ng.connect(ctx.destination);
+      nSrc.start(now,Math.random()*2.2,dur+0.01);
+      // Mechanical PTT relay click / subtle carrier chirp
+      const o=ctx.createOscillator(),og=ctx.createGain();
+      o.type='triangle';
+      o.frequency.setValueAtTime(isOut?980:1380,now);
+      o.frequency.exponentialRampToValueAtTime(isOut?420:920,now+0.022);
+      og.gain.setValueAtTime((isOut?0.032:0.042)*scale,now);
+      og.gain.exponentialRampToValueAtTime(0.0001,now+0.024);
+      o.connect(og);og.connect(ctx.destination);
+      o.start(now);o.stop(now+0.028);
     }catch(e){}
   };
   const flashBanner=(sub,body)=>{
@@ -11247,20 +11327,49 @@ const atc=(function(){
   };
   const playBase64Vhf=(b64,mime,onDone)=>{
     let url=null,finished=false,safety=null;
-    const finish=()=>{if(finished)return;finished=true;if(safety)clearTimeout(safety);if(url){try{URL.revokeObjectURL(url);}catch(e){}}if(onDone)onDone();};
+    const finish=()=>{if(finished)return;finished=true;if(safety)clearTimeout(safety);hissOff();if(url){try{URL.revokeObjectURL(url);}catch(e){}}if(onDone)onDone();};
+    const playFallbackBlob=(u8)=>{
+      try{
+        const blob=new Blob([u8],{type:mime||'audio/webm'});
+        url=URL.createObjectURL(blob);
+        const au=new Audio(url);
+        au.volume=typeof masterVol==='number'?Math.max(0.2,Math.min(1,masterVol)):0.95;
+        au.onended=()=>{hissOff();playSquelch('out');finish();};
+        au.onerror=()=>finish();
+        playSquelch('in');hissOn(1.1);
+        const pr=au.play();
+        if(pr&&pr.catch)pr.catch(()=>finish());
+      }catch(e){finish();}
+    };
     try{
       const bin=atob(b64);const u8=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
-      const blob=new Blob([u8],{type:mime||'audio/webm'});
-      url=URL.createObjectURL(blob);
-      const au=new Audio(url);
-      au.volume=typeof masterVol==='number'?Math.max(0.2,Math.min(1,masterVol)):0.95;
       safety=setTimeout(finish,34000);
-      au.onended=()=>{playSquelch();finish();};
-      au.onerror=()=>finish();
-      playSquelch();
-      const pr=au.play();
-      if(pr&&pr.catch)pr.catch(()=>finish());
+      const ctx=ensureSqCtx();
+      if(ctx&&typeof ctx.decodeAudioData==='function'){
+        ctx.decodeAudioData(u8.buffer.slice(0),(buf)=>{
+          if(finished)return;
+          try{
+            const src=ctx.createBufferSource();src.buffer=buf;
+            // Authentic AM/VHF 118-137 MHz aviation airband DSP chain (narrow bandpass + sandy grit + AGC)
+            const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=390;hp.Q.value=0.95;
+            const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2700;lp.Q.value=1.2;
+            const peak=ctx.createBiquadFilter();peak.type='peaking';peak.frequency.value=1480;peak.Q.value=1.1;peak.gain.value=6.5;
+            const shaper=ctx.createWaveShaper();shaper.curve=_vhfCurve;shaper.oversample='2x';
+            const postLp=ctx.createBiquadFilter();postLp.type='lowpass';postLp.frequency.value=3100;postLp.Q.value=0.8;
+            const comp=ctx.createDynamicsCompressor();
+            comp.threshold.value=-24;comp.knee.value=10;comp.ratio.value=10;comp.attack.value=0.003;comp.release.value=0.14;
+            const out=ctx.createGain();
+            out.gain.value=Math.max(0.15,Math.min(1.25,(typeof masterVol==='number'?masterVol:0.8)*1.15));
+            src.connect(hp);hp.connect(lp);lp.connect(peak);peak.connect(shaper);shaper.connect(postLp);postLp.connect(comp);comp.connect(out);out.connect(ctx.destination);
+            src.onended=()=>{hissOff();playSquelch('out');finish();};
+            playSquelch('in');hissOn(1.15);
+            src.start();
+          }catch(e){playFallbackBlob(u8);}
+        },()=>playFallbackBlob(u8));
+      }else{
+        playFallbackBlob(u8);
+      }
     }catch(e){finish();}
   };
   const pumpAudioQueue=()=>{
@@ -11301,13 +11410,69 @@ const atc=(function(){
     .replace(/\b\d{2,}\b/g,m=>m.split('').map(d=>DIG[d]).join(' '))
     .replace(/\b9\b/g,'niner');
   const AS=()=>window.SKY_ATC||{voice:true,readback:true,static:true,auto:true,rate:1.08,chatter:2};
-  // soft radio hiss under each spoken transmission
-  let hiss=null;
-  const hissOn=()=>{if(!AS().static)return;try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;if(!sqCtx)sqCtx=new AC();
-    if(hiss)return;const sr=sqCtx.sampleRate,b=sqCtx.createBuffer(1,sr,sr),dd=b.getChannelData(0);for(let i=0;i<sr;i++)dd[i]=Math.random()*2-1;
-    const src=sqCtx.createBufferSource();src.buffer=b;src.loop=true;const bp=sqCtx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1800;bp.Q.value=.7;
-    const g=sqCtx.createGain();g.gain.value=.018*(typeof masterVol==='number'?masterVol/.6:1);src.connect(bp);bp.connect(g);g.connect(sqCtx.destination);src.start();hiss={src,g};}catch(e){}};
-  const hissOff=()=>{if(!hiss)return;try{hiss.src.stop();}catch(e){}hiss=null;};
+  // Sandy, static-filled VHF aviation radio carrier bed under each spoken transmission
+  let hiss=null,hissTimer=null;
+  const hissOff=()=>{
+    if(hissTimer){clearTimeout(hissTimer);hissTimer=null;}
+    if(!hiss)return;
+    const cur=hiss;hiss=null;
+    try{
+      const now=sqCtx?sqCtx.currentTime:0;
+      cur.master.gain.cancelScheduledValues(now);
+      cur.master.gain.setTargetAtTime(0.0001,now,0.014);
+      setTimeout(()=>{
+        try{cur.src.stop();}catch(_){}
+        try{cur.grit.stop();}catch(_){}
+        try{cur.lfo.stop();}catch(_){}
+        try{cur.hum.stop();}catch(_){}
+      },75);
+    }catch(e){
+      try{cur.src.stop();}catch(_){}
+      try{cur.grit.stop();}catch(_){}
+      try{cur.lfo.stop();}catch(_){}
+      try{cur.hum.stop();}catch(_){}
+    }
+  };
+  const hissOn=(intensity=1)=>{
+    if(!AS().static)return;
+    const scale=vhfVolScale();if(scale<=0)return;
+    try{
+      const ctx=ensureSqCtx();if(!ctx)return;
+      if(hiss)hissOff();
+      const now=ctx.currentTime;
+      const master=ctx.createGain();
+      master.gain.setValueAtTime(0.0001,now);
+      master.gain.linearRampToValueAtTime(0.068*intensity*scale,now+0.02);
+      master.connect(ctx.destination);
+      // Layer 1: primary sandy airband static (380-2800 Hz bandpass + soft grit waveshaper)
+      const src=ctx.createBufferSource();src.buffer=_vhfNoiseBuf;src.loop=true;
+      const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1650;bp.Q.value=0.8;
+      const ws=ctx.createWaveShaper();ws.curve=_vhfSoftCurve;
+      const g1=ctx.createGain();g1.gain.value=0.85;
+      src.connect(bp);bp.connect(ws);ws.connect(g1);g1.connect(master);
+      // Layer 2: high-grit crackly "sand" texture layer offset in buffer
+      const grit=ctx.createBufferSource();grit.buffer=_vhfNoiseBuf;grit.loop=true;
+      const hbp=ctx.createBiquadFilter();hbp.type='bandpass';hbp.frequency.value=2950;hbp.Q.value=1.45;
+      const g2=ctx.createGain();g2.gain.value=0.52;
+      grit.connect(hbp);hbp.connect(g2);g2.connect(master);
+      // Layer 3: AM carrier flutter / airborne fading LFO
+      const lfo=ctx.createOscillator(),lfoG=ctx.createGain();
+      lfo.type='sine';lfo.frequency.value=6.8+Math.random()*4.2;
+      lfoG.gain.value=0.018*intensity*scale;
+      lfo.connect(lfoG);lfoG.connect(master.gain);
+      // Layer 4: subtle 400 Hz aircraft avionics bus hum
+      const hum=ctx.createOscillator(),humG=ctx.createGain();
+      hum.type='sawtooth';hum.frequency.value=400;
+      const humLp=ctx.createBiquadFilter();humLp.type='bandpass';humLp.frequency.value=400;humLp.Q.value=4;
+      humG.gain.value=0.045;
+      hum.connect(humLp);humLp.connect(humG);humG.connect(master);
+      const off=Math.random()*2.5;
+      src.start(now,off);grit.start(now,(off+1.37)%2.9);lfo.start(now);hum.start(now);
+      hiss={src,grit,lfo,hum,master};
+      hissTimer=setTimeout(hissOff,22000);
+    }catch(e){}
+  };
+  window._atcRadioFx={squelch:playSquelch,hissOn,hissOff};
   const stamp=()=>{const d=new Date();return String(d.getUTCHours()).padStart(2,'0')+String(d.getUTCMinutes()).padStart(2,'0')+'Z ';};
   const say=(who,txt)=>{if(who!=='p')txt=naturalize(txt);const d=document.createElement('div');d.className=who==='p'?'p':'a';
     if(who==='o'){d.style.color='#93c5fd';d.style.fontWeight='500';}
@@ -11319,9 +11484,14 @@ const atc=(function(){
     if(st.voice&&speakIt&&window.speechSynthesis&&!(_sfxCur&&!_sfxCur.paused&&!_sfxCur.ended)){try{
       if(who==='o'&&speechSynthesis.pending)return; // never let chatter pile up behind real clearances
       const u=new SpeechSynthesisUtterance(speakable(txt));
-      const base=+A.rate||1.08;u.rate=who==='o'?base+.1:who==='p'?base+.04:base;u.pitch=who==='o'?.85+Math.random()*.4:who==='p'?.9:1;u.volume=who==='p'?.75:1;
+      const base=+A.rate||1.12;
+      // Crisp, clipped VHF radio cadence & intensity (distant AI pilots get heavier sandy static)
+      u.rate=who==='o'?base+.14:who==='p'?base+.06:base+.04;
+      u.pitch=who==='o'?.78+Math.random()*.36:who==='p'?.86:.92;
+      u.volume=who==='p'?.78:who==='o'?.85:.95;
       if(_voices.length)u.voice=who==='o'?_voices[(Math.random()*_voices.length)|0]:who==='p'?_voices[Math.min(1,_voices.length-1)]:_voices[0];
-      if(A.static){u.onstart=()=>{playSquelch();hissOn();};u.onend=()=>{hissOff();playSquelch();};u.onerror=hissOff;}
+      const staticLvl=who==='o'?1.35:who==='p'?0.72:1.05;
+      if(A.static){u.onstart=()=>{playSquelch('in');hissOn(staticLvl);};u.onend=()=>{hissOff();playSquelch('out');};u.onerror=hissOff;}
       speechSynthesis.speak(u);}catch(e){}}
     try{highlightNext();}catch(e){}};
   const code=()=>(currentLocation.code||'UNKN');
@@ -11403,7 +11573,7 @@ const atc=(function(){
   };
   ab.addEventListener('click',tog);document.getElementById('atcX').addEventListener('click',()=>{box.classList.remove('show');ab.classList.remove('on');});
   document.getElementById('atcAttBtn')?.addEventListener('click',()=>{if(typeof window.playCabinChime==='function')window.playCabinChime();say('p','Cabin crew, prepare for takeoff / landing.');});
-  document.getElementById('atcV').addEventListener('click',e=>{st.voice=!st.voice;e.target.textContent=st.voice?'🔊':'🔇';if(!st.voice&&window.speechSynthesis)speechSynthesis.cancel();});
+  document.getElementById('atcV').addEventListener('click',e=>{st.voice=!st.voice;e.target.textContent=st.voice?'🔊':'🔇';if(!st.voice){hissOff();if(window.speechSynthesis)speechSynthesis.cancel();}});
   window.addEventListener('keydown',e=>{if(e.code==='KeyK'&&!e.shiftKey&&!/INPUT|SELECT/.test((e.target||{}).tagName||''))tog();});
   box.addEventListener('keydown',e=>e.stopPropagation());
   let lastAir=false,handed=false;
@@ -11531,7 +11701,13 @@ const atc=(function(){
     log.appendChild(d);while(log.children.length>70)log.removeChild(log.firstChild);log.scrollTop=log.scrollHeight;
     flashBanner(hdr,msg.text);
     if(st.voice&&msg.voiceReadout!==false&&window.speechSynthesis&&!(_sfxCur&&!_sfxCur.paused&&!_sfxCur.ended)){
-      try{const u=new SpeechSynthesisUtterance(msg.text);u.rate=1.08;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}
+      try{
+        const u=new SpeechSynthesisUtterance(speakable(msg.text));
+        u.rate=(+AS().rate||1.08)+0.05;u.pitch=0.9;u.volume=0.95;
+        if(_voices.length)u.voice=_voices[0];
+        if(AS().static){u.onstart=()=>{playSquelch('in');hissOn(1.15);};u.onend=()=>{hissOff();playSquelch('out');};u.onerror=hissOff;}
+        hissOff();speechSynthesis.cancel();speechSynthesis.speak(u);
+      }catch(e){}
     }
   };
   st.receiveAudio=(msg)=>{
@@ -11898,13 +12074,19 @@ function playSfx(file,onFail,opts){
   tryNext();
 }
 window.playCabinChime=()=>playSfx('ATTEND.wav',()=>showMsg('CABIN CHIME AUDIO UNAVAILABLE',2500),{priority:4});
-const _ttsFallback=(t,rate,pri=5)=>{try{
+const _ttsFallback=(t,rate,pri=5,isAtc=false)=>{try{
   const vol=typeof masterVol==='number'?masterVol:1;
   if(vol<=0)return;
   if(!AVIATION_ALERT_AUDIO.hasHigherPriority(pri)&&window.speechSynthesis){
     AVIATION_ALERT_AUDIO.yieldBelow(pri,1200);speechSynthesis.cancel();
-    const u=new SpeechSynthesisUtterance(t);u.rate=rate||1.15;u.pitch=.8;u.volume=vol;
-    u.onend=()=>AVIATION_ALERT_AUDIO.releaseHold();
+    const u=new SpeechSynthesisUtterance(t);u.rate=rate||1.15;u.pitch=isAtc?.9:.8;u.volume=vol;
+    if(isAtc&&window._atcRadioFx){
+      u.onstart=()=>{window._atcRadioFx.squelch('in');window._atcRadioFx.hissOn(1.15);};
+      u.onend=()=>{window._atcRadioFx.hissOff();window._atcRadioFx.squelch('out');AVIATION_ALERT_AUDIO.releaseHold();};
+      u.onerror=()=>{window._atcRadioFx.hissOff();AVIATION_ALERT_AUDIO.releaseHold();};
+    }else{
+      u.onend=()=>AVIATION_ALERT_AUDIO.releaseHold();
+    }
     speechSynthesis.speak(u);
   }}catch(e){}};
 const speak=(t,rate,opts)=>{
@@ -11936,7 +12118,7 @@ const speak=(t,rate,opts)=>{
     else _ttsFallback(t,rate,pri);
     return;
   }}
-  _ttsFallback(t,rate,basePri);
+  _ttsFallback(t,rate,basePri,!!(opts&&opts.who==='atc'));
 };
 const MASTER_CHIME=(function(){
   let warnAudio=null,cautAudio=null,warnLoop=false,warnTimer=null;
@@ -14959,10 +15141,16 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
 
   const objPanel=document.createElement('div');objPanel.id='objHud';document.body.appendChild(objPanel);
   let lastObjState='';
+  const syncMobEnd=ready=>{
+    const mb=document.getElementById('mobEnd');
+    if(!mb)return;
+    mb.classList.toggle('ready',!!ready);
+    mb.textContent=ready?'🏁 END FLIGHT':'END FLIGHT';
+  };
   function renderObjHud(){
-    if(!currentFlight){objPanel.style.display='none';lastObjState='';return;}
+    if(!currentFlight){objPanel.style.display='none';lastObjState='';syncMobEnd(false);return;}
     const ov=document.getElementById('overlay');
-    if(!ov||!ov.classList.contains('hidden')){objPanel.style.display='none';lastObjState='';return;}
+    if(!ov||!ov.classList.contains('hidden')){objPanel.style.display='none';lastObjState='';syncMobEnd(false);return;}
     const state=currentFlight.objectives.map(o=>o.met?'1':'0').join('')+'|'+currentFlight.title;
     if(state===lastObjState&&objPanel.style.display==='block')return;
     lastObjState=state;
@@ -14972,6 +15160,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
     const head=(isLesson?'📚 LESSON':'📋 ')+currentFlight.title;
     const cls=isLesson?' lesson':'';
     const ready=!!currentFlight.readyToEnd;
+    syncMobEnd(ready);
     objPanel.innerHTML=`
       <div class="objHead"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px">${head}</span><span class="objProg">${completed}/${total}</span></div>
       <div class="objList">${currentFlight.objectives.map(o=>`<div class="obj${o.met?' met':''}${cls}"><span class="objCheck">${o.met?'✓':'○'}</span><span>${o.label}</span></div>`).join('')}</div>
@@ -14980,6 +15169,10 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
     const eb=document.getElementById('objEndBtn');
     if(eb)eb.addEventListener('click',()=>{if(currentFlight&&currentFlight.readyToEnd)completeSuccess();});
   }
+  window.__endCareerFlight=()=>{
+    if(currentFlight&&currentFlight.readyToEnd){completeSuccess();return true;}
+    currentFlight=null;careerBlockAutoStart=true;renderObjHud();return false;
+  };
 
   const sModal=document.createElement('div');sModal.id='summaryModal';document.body.appendChild(sModal);
   function showSummary(data){

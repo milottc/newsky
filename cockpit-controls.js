@@ -90,7 +90,9 @@
 
   document.body.append(toggle, panel);
 
-  const controls = window._skyCockpitControls;
+  function getControls() {
+    return window._skyCockpitControls || null;
+  }
   const status = panel.querySelector('#cdStatus');
   const serviceStatus = panel.querySelector('#cdServiceStatus');
   const start = panel.querySelector('#cdEngineStart');
@@ -102,8 +104,9 @@
   }
 
   function renderControls() {
+    const controls = getControls();
     if (!controls) {
-      say('Aircraft controls are not available. Reload the simulator and try again.', 'warn');
+      say('Aircraft controls are initializing…', 'warn');
       return;
     }
     const aircraft = controls.getState();
@@ -170,7 +173,8 @@
     const gate = aircraft.start === 'gate';
     const gateComplete = gate && aircraft.gateStartStep === 'COMPLETE';
     const bothRunning = aircraft.leftEngine === 'RUNNING' && aircraft.rightEngine === 'RUNNING';
-    const gateReady = aircraft.powered && aircraft.apuRunning && aircraft.apuBleed;
+    const crossBleedReady = aircraft.gateStartStep === 'WAIT_L' && aircraft.crossBleed && aircraft.rightEngine === 'RUNNING';
+    const gateReady = aircraft.powered && ((aircraft.apuRunning && aircraft.apuBleed) || crossBleedReady);
     start.disabled = aircraft.starting || gateComplete || (gate && !gateReady) || (!gate && bothRunning);
     const startLabel = gate
       ? aircraft.gateStartStep === 'WAIT_L' ? 'START ENGINE 1'
@@ -219,20 +223,24 @@
   });
 
   panel.addEventListener('click', function (event) {
+    const controls = getControls();
     const beltButton = event.target.closest('[data-seatbelt-mode]');
     if (beltButton) {
+      if (!controls) { say('Aircraft controls are still loading. Try again in a moment.', 'warn'); return; }
       controls.setSeatbeltMode(beltButton.getAttribute('data-seatbelt-mode'));
       renderControls();
       return;
     }
 
     if (event.target.closest('[data-cabin-chime]')) {
+      if (!controls) { say('Aircraft controls are still loading. Try again in a moment.', 'warn'); return; }
       controls.playCabinChime();
       return;
     }
 
     const serviceButton = event.target.closest('[data-service]');
     if (serviceButton) {
+      if (!controls) { say('Aircraft controls are still loading. Try again in a moment.', 'warn'); return; }
       const result = controls.requestGroundService(serviceButton.getAttribute('data-service'));
       serviceStatus.textContent = result;
       return;
@@ -240,6 +248,7 @@
 
     const controlButton = event.target.closest('[data-control]');
     if (controlButton) {
+      if (!controls) { say('Aircraft controls are still loading. Try again in a moment.', 'warn'); return; }
       const control = controlButton.getAttribute('data-control');
       if (control === 'battery') controls.toggleBattery();
       else if (control === 'pumps') controls.toggleFuelPumps();
@@ -252,12 +261,14 @@
 
     const fireButton = event.target.closest('[data-fire]');
     if (fireButton) {
+      if (!controls) { say('Aircraft controls are still loading. Try again in a moment.', 'warn'); return; }
       controls.pullFireHandle(fireButton.getAttribute('data-fire'));
       renderControls();
       return;
     }
     const dischargeButton = event.target.closest('[data-discharge]');
     if (dischargeButton) {
+      if (!controls) { say('Aircraft controls are still loading. Try again in a moment.', 'warn'); return; }
       controls.dischargeFireBottle(dischargeButton.getAttribute('data-discharge'));
       renderControls();
       return;
@@ -290,6 +301,7 @@
 
     const engineStartButton = event.target.closest('#cdEngineStart');
     if (engineStartButton) {
+      if (!controls) { say('Aircraft controls are still loading. Try again in a moment.', 'warn'); return; }
       controls.startEngines();
       renderControls();
     }
