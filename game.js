@@ -10462,6 +10462,7 @@ function createRunway(code){
   const box=(w,hh,d,x,y,z,m,par)=>{const b=BABYLON.MeshBuilder.CreateBox('apb',{width:w,height:hh,depth:d},scene);b.position.set(x,y+hh/2,z);b.material=m;b.parent=par||root;b.isPickable=false;return b;};
   const asph=mat([.14,.145,.15]),conc=mat([.55,.55,.53]),wall=mat([.82,.83,.85],null,1),glass=mat([.1,.25,.35],[.03,.08,.12],1),roofM=mat([.3,.32,.35]),hang=mat([.6,.62,.65],null,1);
   const tx=W/2+85;
+  const tz=-L*.12,tX=tx+300;
   let apronConcreteMat=null;
   const yl=mat([.95,.8,.1],[.4,.32,0]);
   const connectors=[-.4,-.15,.15,.4].map(f=>f*L);
@@ -10537,7 +10538,6 @@ function createRunway(code){
     const obs=scene.onBeforeRenderObservable.add(()=>{if(root.isDisposed()){scene.onBeforeRenderObservable.remove(obs);return;}edge.setEnabled(!!nightMode);});
   }
   }
-  const tz=-L*.12,tX=tx+300;
   window.apGeo={L,W,tx,root,gateStand:null};
   const facade=()=>makeTerminalGlassTexture('facadeT'+Math.random());
   const glassF=(us,vs)=>{const m=new BABYLON.StandardMaterial('apGlass'+Math.random(),scene),t=facade();t.uScale=us;t.vScale=vs;m.diffuseTexture=t;
