@@ -5,6 +5,9 @@
   style.textContent = [
     '#cockpitDeckToggle{position:fixed;right:16px;bottom:18px;z-index:100201;display:none;padding:11px 15px;border:1px solid #4aa9bc;border-radius:9px;background:rgba(7,17,29,.94);color:#dffaff;font:800 11px/1.2 system-ui;letter-spacing:1.2px;box-shadow:0 8px 26px #0009;cursor:pointer;pointer-events:auto}',
     'body.cockpit #cockpitDeckToggle{display:block}',
+    'body:has(#overlay:not(.hidden)) #cockpitDeckToggle,body:has(#overlay:not(.hidden)) #cockpitDeckPanel{display:none!important}',
+    'body.mobile.cockpit #cockpitDeckToggle{top:calc(env(safe-area-inset-top,0px) + 56px);left:calc(env(safe-area-inset-left,0px) + 8px);right:auto;bottom:auto;padding:9px 12px}',
+    'body.mobile #cockpitDeckPanel{top:calc(env(safe-area-inset-top,0px) + 100px);bottom:auto;right:calc(env(safe-area-inset-right,0px) + 8px);max-height:calc(100dvh - 114px)}',
     '#cockpitDeckPanel{position:fixed;right:16px;bottom:64px;z-index:100202;width:min(360px,calc(100vw - 24px));max-height:min(76vh,620px);overflow:auto;padding:14px;border:1px solid #42647b;border-radius:14px;background:linear-gradient(155deg,rgba(13,27,43,.98),rgba(3,9,17,.98));box-shadow:0 20px 60px #000b;color:#e6f4ff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;pointer-events:auto}',
     '#cockpitDeckPanel[hidden]{display:none}',
     '.cdHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}',

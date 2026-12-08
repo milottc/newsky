@@ -2141,7 +2141,7 @@ function makeRunwaySlab(rw,px,pz,idx){
   const dirX=Math.sin(h), dirZ=-Math.cos(h);
   const sfx=idx?('X'+idx):'';
   const sh=BABYLON.MeshBuilder.CreateGround('rwShoulder'+sfx,{width:rw.wid+18,height:rw.len+60,subdivisions:1},scene);
-  sh.position.set(px,runwayY-0.18,pz);sh.rotation.y=Math.atan2(dirX,dirZ);sh.isPickable=false;
+  sh.position.set(px,runwayY-0.04,pz);sh.rotation.y=Math.atan2(dirX,dirZ);sh.isPickable=false;
   const shM=new BABYLON.StandardMaterial('shM'+sfx,scene);
   const shTex=new BABYLON.DynamicTexture('rwShoulderT'+sfx,{width:512,height:512},scene,true),sc=shTex.getContext();
   sc.fillStyle='#292b2c';sc.fillRect(0,0,512,512);
@@ -2155,7 +2155,7 @@ function makeRunwaySlab(rw,px,pz,idx){
   sh.material=shM;
 
   const g=BABYLON.MeshBuilder.CreateGround('runway'+sfx,{width:rw.wid,height:rw.len,subdivisions:2},scene);
-  g.position.set(px,runwayY,pz);g.rotation.y=Math.atan2(dirX,dirZ);g.isPickable=false;
+  g.position.set(px,runwayY+0.12,pz);g.rotation.y=Math.atan2(dirX,dirZ);g.isPickable=false;
 
   const TW=idx?768:1024,TH=idx?3072:4096,mx=TW/rw.wid,mz=TH/rw.len;
   const tex=new BABYLON.DynamicTexture('rwTex'+sfx,{width:TW,height:TH},scene,true);
@@ -2187,7 +2187,7 @@ function makeRunwaySlab(rw,px,pz,idx){
 
   const m=makePavementPBR('rwM'+sfx,tex,Math.max(4,rw.wid/5),Math.max(8,rw.len/28),new BABYLON.Color3(.82,.82,.84));
   m.environmentIntensity=.3;
-  if(idx){try{m.zOffset=-idx*2;m.zOffsetUnits=-idx*2;shM.zOffset=-idx;}catch(e){}}
+  try{m.zOffset=-(idx+2)*2;m.zOffsetUnits=-(idx+2)*2;shM.zOffset=-(idx+1);shM.zOffsetUnits=-(idx+1);}catch(e){}
   g.material=m;g.receiveShadows=true;
   const edgeLights=BABYLON.MeshBuilder.CreateSphere('rwEdgeLights'+sfx,{diameter:.8,segments:6},scene);
   const lightMat=new BABYLON.StandardMaterial('rwEdgeLightsM'+sfx,scene);
@@ -2222,7 +2222,7 @@ function createRunway_BASE_(code){
   const airportLon=airport.lon+runwayCenterX/(111320*Math.cos(airport.lat*Math.PI/180));
   const cachedElevation=[heightZoom,heightBackupZoom].some(z=>!!hCache.get(`${z}/${Math.floor(lon2tx(airportLon,z))}/${Math.floor(lat2ty(airportLat,z))}`));
   const groundElevation=cachedElevation?sampleH(airportLat,airportLon):(Number.isFinite(airport.elev)?airport.elev:0);
-  runwayY=Math.max(groundElevation,0)+0.15;
+  runwayY=Math.max(groundElevation,0)+2.5;
   window._rwExtras=rw.extras||null;
   const runwayZones=(rw.extras||[]).map(r=>({x:r.cx,z:r.cz,ux:r.ux,uz:r.uz,hl:r.len/2+130,hw:r.wid/2+150}));
   if(code==='KSFO')runwayZones.push({x:KS_TERM[0],z:KS_TERM[1],r:560},{x:KS_FIELD[0],z:KS_FIELD[1],r:1000});
@@ -3673,7 +3673,7 @@ const cbm=tmat(cb,.45);
     touchPad.addEventListener('pointerdown',e=>{if(e.target.closest('button')){e.preventDefault();e.stopPropagation();}},{passive:false});
     touchPad.addEventListener('pointerup',e=>{const b=e.target.closest('button[data-ck]');if(b){e.preventDefault();e.stopPropagation();act(b);}},{passive:false});
     touchPad.addEventListener('click',e=>{if(e.detail===0){const b=e.target.closest('button[data-ck]');if(b)act(b);}});
-    scene.registerBeforeRender(()=>{touchPad.style.display=(camMode===1?'grid':'none');});
+    scene.registerBeforeRender(()=>{const ov=document.getElementById('overlay');const inMenu=ov&&!ov.classList.contains('hidden');touchPad.style.display=(camMode===1&&!inMenu&&!document.body.classList.contains('mobile')?'grid':'none');});
   }
   let lastMove=0;
   canvas.addEventListener('pointermove',e=>{
@@ -4250,7 +4250,7 @@ function clearGroundServiceVehicles(){
 
 function isAircraftAtGate(){
   const stand=window.apGeo&&window.apGeo.gateStand;
-  if(!stand||!plane.onGround||Math.hypot(plane.vel.x,plane.vel.z)>1.5)return false;
+  if(!stand||!stand.root||stand.root.isDisposed()||!plane.onGround||Math.hypot(plane.vel.x,plane.vel.z)>1.5)return false;
   const standWorld=BABYLON.Vector3.TransformCoordinates(
     new BABYLON.Vector3(stand.x,0,stand.z),stand.root.computeWorldMatrix(true)
   );
@@ -7588,7 +7588,7 @@ function placeLandmarks(){
 function rebuildGeom(cx,cz){
   for(let j=0;j<N;j++){const wz=cz-E/2+j*step;
     for(let i=0;i<N;i++){const wx=cx-E/2+i*step;let hv=Math.max(sampleTerrain(wx,wz),-80);
-      {const ab=airportBlend(wx,wz);if(ab){const tgt=runwayY-.3*Math.min(1,ab.e/60)-.15;hv=hv*(1-ab.w)+tgt*ab.w;}}
+      {const ab=airportBlend(wx,wz);if(ab){const tgt=runwayY-1.8-.4*Math.min(1,ab.e/60);hv=hv*(1-ab.w)+tgt*ab.w;}}
       heights[j*N+i]=hv;}}
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){
     const k=(j*N+i)*3;
@@ -9704,7 +9704,8 @@ window.__gamepadSet=(pitch,roll)=>{tPitch=pitch;tRoll=roll;};
   #mobThrK{position:absolute;left:4px;right:4px;height:14px;border-radius:6px;background:#e8f6ff;bottom:0;box-shadow:0 0 0 2px #0a1420;pointer-events:none}
   #mobThrL{position:absolute;top:6px;left:0;right:0;text-align:center;font-size:11px;font-weight:800;color:#bfe9ff;pointer-events:none}
   #mobBtns{right:calc(env(safe-area-inset-right,0px) + 90px);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:grid;grid-template-columns:repeat(4,auto);gap:6px}
-  #mobTop{top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);display:flex;gap:6px}
+  #mobTop{top:calc(env(safe-area-inset-top,0px) + 98px);left:calc(env(safe-area-inset-left,0px) + 8px);display:flex;gap:6px}
+  body.mobile.cockpit #mobTop{top:calc(env(safe-area-inset-top,0px) + 8px)}
   .mb{min-width:50px;height:40px;padding:0 8px;box-sizing:border-box;border-radius:10px;background:rgba(8,14,24,.72);color:#cfeeff;border:1px solid rgba(120,200,255,.42);font:800 11px/1 system-ui,sans-serif;letter-spacing:.3px;touch-action:none;-webkit-user-select:none;user-select:none}
   .mb.dn{background:rgba(60,150,230,.8);color:#fff;transform:scale(.96)}
   .mb.mbEnd{background:rgba(127,29,29,.84);color:#fecaca;border-color:rgba(248,113,113,.65)}
@@ -9813,6 +9814,9 @@ window.__gamepadSet=(pitch,roll)=>{tPitch=pitch;tRoll=roll;};
     if(typeof window.__endCareerFlight==='function'&&window.__endCareerFlight())return;
     window._userStarted=false;
     try{plane.hold=true;plane.throttle=0;}catch(_){}
+    try{if(window._atcRadioFx)window._atcRadioFx.hissOff();}catch(_){}
+    try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}
+    try{if(typeof MASTER_CHIME!=='undefined')MASTER_CHIME.stopAll();}catch(_){}
     try{const co=$('crashOverlay');if(co)co.classList.remove('show');}catch(_){}
     try{if(window.SkyMP&&window.SkyMP.pushStateNow)window.SkyMP.pushStateNow();}catch(_){}
     try{if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});}catch(_){}
@@ -10500,25 +10504,27 @@ function createRunway(code){
   }
   taxiTex.update(true);taxiTex.wrapU=taxiTex.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;taxiTex.anisotropicFilteringLevel=16;
   const taxiMat=makePavementPBR('taxiSurfaceM'+code,taxiTex,12,12,new BABYLON.Color3(.88,.89,.9));
+  try{taxiMat.zOffset=-3;taxiMat.zOffsetUnits=-3;}catch(e){}
   window._taxiMats=window._taxiMats||[];window._taxiMats.push(taxiMat);
   const concreteTex=makeApronConcreteTexture('airportApronConcreteT'+code);
   apronConcreteMat=makePavementPBR('airportApronConcreteM'+code,concreteTex,1,1,new BABYLON.Color3(.94,.95,.93));
+  try{apronConcreteMat.zOffset=-3;apronConcreteMat.zOffsetUnits=-3;}catch(e){}
   window._taxiMats.push(apronConcreteMat);
   const taxiGround=(name,w,d,x,z,surfaceMat)=>{const p=BABYLON.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},scene);
     const uvs=p.getVerticesData(BABYLON.VertexBuffer.UVKind);
     for(let i=0;i<uvs.length;i+=2){uvs[i]*=w/40;uvs[i+1]*=d/40;}
     p.updateVerticesData(BABYLON.VertexBuffer.UVKind,uvs);
-    p.position.set(x,.075,z);p.material=surfaceMat||taxiMat;p.parent=root;p.isPickable=false;p.receiveShadows=true;return p;};
+    p.position.set(x,.18,z);p.material=surfaceMat||taxiMat;p.parent=root;p.isPickable=false;p.receiveShadows=true;return p;};
   taxiGround('taxiParallel'+code,24,L*.9,tx,0);
   taxiGround('taxiApron'+code,260,520,tx+150,tz,apronConcreteMat);
   for(const z of connectors){
     taxiGround('taxiConnector'+code,tx-W/2,24,W/2+(tx-W/2)/2,z);
-    box(.45,.025,24,W/2+26,.075,z,yl);
-    box(.45,.025,24,W/2+30,.075,z,yl);
-    box(tx-W/2,.035,.5,(W/2+tx)/2,.095,z,yl);
-    box(.65,.025,22,W/2+35,.095,z,M.white);
+    box(.45,.025,24,W/2+26,.185,z,yl);
+    box(.45,.025,24,W/2+30,.185,z,yl);
+    box(tx-W/2,.035,.5,(W/2+tx)/2,.205,z,yl);
+    box(.65,.025,22,W/2+35,.205,z,M.white);
   }
-  box(.5,.14,L*.9,tx,-.03,0,yl);
+  box(.5,.14,L*.9,tx,.10,0,yl);
   const grassTex=window._airportGrassTex||(window._airportGrassTex=(()=>{
     const t=new BABYLON.DynamicTexture('airportGrassT',{width:256,height:256},scene,true),c=t.getContext();
     c.fillStyle='#596747';c.fillRect(0,0,256,256);
@@ -10531,13 +10537,14 @@ function createRunway(code){
   })());
   const grassMat=window._airportGrassMat||(window._airportGrassMat=(()=>{
     const m=new BABYLON.StandardMaterial('airportGrassM',scene);m.diffuseTexture=grassTex;
-    m.specularColor=BABYLON.Color3.Black();m.diffuseColor=new BABYLON.Color3(.92,.94,.84);return m;
+    m.specularColor=BABYLON.Color3.Black();m.diffuseColor=new BABYLON.Color3(.92,.94,.84);
+    try{m.zOffset=-1;m.zOffsetUnits=-1;}catch(e){}return m;
   })());
   const grassPatch=(name,w,d,x,z)=>{
     if(w<4||d<4)return;
     const p=BABYLON.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},scene),uv=p.getVerticesData(BABYLON.VertexBuffer.UVKind);
     for(let i=0;i<uv.length;i+=2){uv[i]*=w/42;uv[i+1]*=d/42;}
-    p.updateVerticesData(BABYLON.VertexBuffer.UVKind,uv);p.position.set(x,.025,z);p.material=grassMat;
+    p.updateVerticesData(BABYLON.VertexBuffer.UVKind,uv);p.position.set(x,.06,z);p.material=grassMat;
     p.parent=root;p.isPickable=false;p.receiveShadows=true;
   };
   const grassLen=L*.9,grassInner=W/2+11,grassOuter=W/2+160;
@@ -10545,8 +10552,8 @@ function createRunway(code){
   const taxiInner=tx-13,grassNearW=taxiInner-grassInner;
   grassPatch('airportGrassNear'+code,grassNearW,grassLen,(taxiInner+grassInner)/2,0);
   const edgePts=[];
-  for(let z=-L*.45;z<=L*.45;z+=30)for(const side of[-1,1])edgePts.push([tx+side*12.5,.18,z]);
-  for(const z of connectors)for(let x=W/2+12;x<=tx-12;x+=30)for(const side of[-1,1])edgePts.push([x,.18,z+side*12.5]);
+  for(let z=-L*.45;z<=L*.45;z+=30)for(const side of[-1,1])edgePts.push([tx+side*12.5,.28,z]);
+  for(const z of connectors)for(let x=W/2+12;x<=tx-12;x+=30)for(const side of[-1,1])edgePts.push([x,.28,z+side*12.5]);
   if(edgePts.length){
     const edge=BABYLON.MeshBuilder.CreateSphere('taxiEdgeLights'+code,{diameter:.28,segments:6},scene);
     const edgeMat=new BABYLON.StandardMaterial('taxiEdgeLightsM'+code,scene);edgeMat.disableLighting=true;
@@ -13413,6 +13420,7 @@ startBtn.addEventListener('click',async()=>{
   // Wait for ~60% of the imagery (or 15s), then let the player fly while the rest streams in
   await imgGate(isTouchDev?0.25:0.45,isTouchDev?7000:10000);
   createRunway(currentLocation.code);
+  try{rebuildGeom(0,0);}catch(e){}
   resetAircraft(currentLocation.lat,currentLocation.lon,currentLocation.elev);
   try{if(destSelect&&destSelect.value&&LOCS[destSelect.value])buildHomeRoute(false);}catch(e){}
   try{if(window.SkyMP&&window.SkyMP.pushStateNow)window.SkyMP.pushStateNow();}catch(e){}
@@ -18246,7 +18254,7 @@ const CK_CTRLS=[
   {re:/^(trimwheel(lh|rh)|TrimWheel|PitchTrimWheel)$/,kind:'trim',spec:{label:'PITCH TRIM WHEEL · scroll',state:()=>(plane.elevTrim>0?'NOSE DN ':'NOSE UP ')+Math.abs(Math.round(plane.elevTrim*100)),act:()=>{_ckSnd('knob');plane.elevTrim=Math.max(-1,plane.elevTrim-.03);},
     wheel:d=>{_ckSnd('knob');plane.elevTrim=Math.max(-1,Math.min(1,plane.elevTrim-d*.02));}}},
   {re:/^(BatteryButton|batteryl)$/,kind:'sw',spec:{label:'BATTERY',state:()=>_onOff(ENG.battery),act:()=>{_ckSnd('sw');ENG.battery=!ENG.battery;showMsg('BATTERY '+_onOff(ENG.battery));}}},
-  {re:/^swseatbelt$/,kind:'sw',spec:{label:'SEATBELT SIGNS',state:()=>AIRSYS.cabin.beltMode,act:()=>{window._skyCockpitControls.cycleSeatbeltMode();}}},
+  {re:/^swseatbelt$/,kind:'sw',spec:{label:'SEATBELT SIGNS',state:()=>AIRSYS.cabin.beltMode,act:()=>{if(window._skyCockpitControls)window._skyCockpitControls.cycleSeatbeltMode();}}},
 ];
 function ckAnimSetup(meshes){
   const groups={};
